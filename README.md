@@ -9,3 +9,5 @@ Android 和 iOS 的 Kotlin Multiplatform 权限库。共享业务代码调用 `P
 | 自动测试、发布检查和真机验收 | [维护与验证](docs/维护与验证.md) |
 
 [Android 示例应用](app/src/main/java/com/jdcr/jdcrpermissioncommon/MainActivity.kt) 同时演示共享相机申请、请求前说明、设置返回复查和 Android 原生权限组合。运行时只申请宿主明确选择的能力。
+
+[升级与行为变更](docs/升级与行为变更.md) · [自测与覆盖清单](docs/自测与覆盖清单.md)

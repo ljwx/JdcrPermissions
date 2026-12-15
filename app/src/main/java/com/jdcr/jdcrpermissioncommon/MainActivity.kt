@@ -105,6 +105,9 @@ class MainActivity : FragmentActivity() {
 
     @Composable
     private fun PermissionExamples() {
+        var legacy by remember { mutableStateOf(false) }
+        if (!legacy) { PermissionLab(remember { PermissionClient(this) }) { legacy = true }; return }
+        androidx.activity.compose.BackHandler { if (activeScenario == null) legacy = false }
         val enabled = activeScenario == null
         val client = remember { PermissionClient(this) }
         val scope = rememberCoroutineScope()
@@ -118,6 +121,7 @@ class MainActivity : FragmentActivity() {
                     .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                TextButton({ legacy = false }, enabled = enabled) { Text("‹  返回权限自测") }
                 Text("权限请求", style = MaterialTheme.typography.headlineSmall)
                 ExampleButton("共享接口 · 请求相机权限", enabled) {
                     activeScenario = "共享相机"
