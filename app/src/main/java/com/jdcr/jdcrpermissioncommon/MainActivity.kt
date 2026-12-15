@@ -20,6 +20,12 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import com.jdcr.jdcrpermission.Permission
+import com.jdcr.jdcrpermission.PermissionClient
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -100,6 +106,9 @@ class MainActivity : FragmentActivity() {
     @Composable
     private fun PermissionExamples() {
         val enabled = activeScenario == null
+        val client = remember { PermissionClient(this) }
+        val scope = rememberCoroutineScope()
+        var sharedResult by remember { mutableStateOf<String?>(null) }
         Scaffold { innerPadding ->
             Column(
                 modifier = Modifier
@@ -110,7 +119,23 @@ class MainActivity : FragmentActivity() {
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text("权限请求", style = MaterialTheme.typography.headlineSmall)
-                Text("请求场景", style = MaterialTheme.typography.titleMedium)
+                ExampleButton("共享接口 · 请求相机权限", enabled) {
+                    activeScenario = "共享相机"
+                    scope.launch {
+                        try {
+                            val result = client.request(Permission.CAMERA)
+                            sharedResult = "相机授权  ${result.before} → ${result.after}"
+                        } catch (cancel: CancellationException) {
+                            throw cancel
+                        } catch (failure: Exception) {
+                            sharedResult = failure.message ?: "申请失败"
+                        } finally {
+                            activeScenario = null
+                        }
+                    }
+                }
+                sharedResult?.let { Text(it) }
+                Text("Android 链式接口", style = MaterialTheme.typography.titleMedium)
                 ExampleButton("请求相机权限", enabled) {
                     requestExample("相机") {
                         permissions(Manifest.permission.CAMERA)

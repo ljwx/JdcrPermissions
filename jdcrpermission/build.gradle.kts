@@ -1,67 +1,60 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
-    alias(jdcr.plugins.android.library)
-    alias(jdcr.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.multiplatform)
+    alias(libs.plugins.android.multiplatform.library)
     `maven-publish`
 }
 
-android {
-    namespace = "com.jdcr.jdcrpermission"
-    compileSdk = 33
+group = providers.gradleProperty("group").getOrElse("com.github.ljwx.JdcrPermissions")
+version = providers.gradleProperty("version").getOrElse("1.0.0-SNAPSHOT")
 
-    defaultConfig {
+kotlin {
+    compilerOptions { freeCompilerArgs.add("-Xexpect-actual-classes") }
+    jvmToolchain(17)
+    android {
+        namespace = "com.jdcr.jdcrpermission"
+        compileSdk { version = release(37) { minorApiLevel = 1 } }
         minSdk = 24
-
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        consumerProguardFiles("consumer-rules.pro")
+        compilerOptions { jvmTarget = JvmTarget.JVM_11 }
+        withHostTest { isIncludeAndroidResources = true }
+        withDeviceTest { instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" }
     }
-
-    buildTypes {
-        release {
-            isMinifyEnabled = false
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
-            )
+    iosArm64()
+    iosSimulatorArm64()
+    sourceSets {
+        commonMain.dependencies { api(libs.coroutines.core) }
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+            implementation(libs.coroutines.test)
         }
-    }
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_11
-        targetCompatibility = JavaVersion.VERSION_11
-    }
-    kotlinOptions {
-        jvmTarget = "11"
-    }
-    testOptions {
-        unitTests.isIncludeAndroidResources = true
-    }
-}
-
-dependencies {
-    api(jdcr.androidx.appcompat)
-    api(jdcr.androidx.lifecycle)
-    api(jdcr.jdcr.dev.base)
-    api(jdcr.jdcr.log)
-
-    testImplementation(libs.junit)
-    testImplementation("org.robolectric:robolectric:4.10.3") {
-        exclude(group = "org.robolectric", module = "nativeruntime")
-    }
-
-    androidTestImplementation(libs.androidx.junit)
-    androidTestImplementation("androidx.test:runner:1.5.2")
-}
-
-afterEvaluate {
-    publishing {
-        publications {
-            create<MavenPublication>("release") {
-                from(components["release"]) //release debug
-                // JitPack 会自动填充 groupId 和 version，
-                // 但为了本地测试，你可以保留这些：
-                groupId = "com.github.jdcr"
-                artifactId = "jdcrpermission"
-                version = "1.0.0-SNAPSHOT"
+        androidMain.dependencies {
+            api(libs.jdcr.log)
+            api(libs.androidx.appcompat)
+            implementation(libs.coroutines.android)
+        }
+        named("androidDeviceTest") {
+            dependencies { implementation(libs.androidx.junit) }
+        }
+        named("androidHostTest") {
+            dependencies {
+                implementation(libs.junit)
+                implementation(libs.robolectric)
             }
         }
+    }
+}
+
+// JitPack 会去掉 iOS 元数据 URL 中的 classifier，两个文件名均提供相同内容。
+publishing.publications.withType<MavenPublication>().configureEach {
+    if (name == "kotlinMultiplatform") artifactId = "permissions"
+    if (name == "android") artifactId = "jdcrpermission"
+    if (name.startsWith("ios")) {
+        val metadata = "${name}MetadataElements"
+        artifact(providers.provider { tasks.getByName(metadata).outputs.files.singleFile }) {
+            extension = "jar"
+            builtBy(providers.provider { tasks.getByName(metadata) })
+        }
+        pom.packaging = "klib"
     }
 }
