@@ -59,7 +59,7 @@ class PermissionClient internal constructor(private val platform: PermissionPlat
     /** true 仅表示系统接受设置跳转。应用回到前台后重新调用 status。 */
     suspend fun openSettings(): Boolean =
         withContext(Dispatchers.Main.immediate) { platform.openSettings() }
-
-    private fun PermissionStatus?.canRequest() =
-        this == PermissionStatus.NOT_REQUESTED || this == PermissionStatus.DENIED
 }
+
+internal fun PermissionStatus?.canRequest() =
+    this == PermissionStatus.NOT_REQUESTED || this == PermissionStatus.DENIED

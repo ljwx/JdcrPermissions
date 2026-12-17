@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.result.ActivityResultRegistry
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
@@ -37,7 +38,10 @@ internal fun Permission.androidNames(sdk: Int): List<String> = when (this) {
     Permission.BLUETOOTH_ADVERTISE -> if (sdk >= 31) listOf(BLUETOOTH_ADVERTISE) else emptyList()
 }
 
-internal class AndroidPermissions(private val activity: ComponentActivity) : PermissionPlatform {
+internal class AndroidPermissions(
+    private val activity: ComponentActivity,
+    private val registry: ActivityResultRegistry = activity.activityResultRegistry,
+) : PermissionPlatform {
     @Suppress("DEPRECATION")
     private val declared by lazy {
         activity.packageManager.getPackageInfo(activity.packageName, PackageManager.GET_PERMISSIONS)
@@ -58,7 +62,8 @@ internal class AndroidPermissions(private val activity: ComponentActivity) : Per
     }
 
     override suspend fun request(permissions: List<Permission>) {
-        val names = permissions.flatMap { it.androidNames(Build.VERSION.SDK_INT) }.distinct()
+        val groups = permissions.associateWith { it.androidNames(Build.VERSION.SDK_INT) }
+        val names = groups.values.flatten().distinct()
         if (names.isEmpty()) return
         suspendCancellableCoroutine<Unit> { continuation ->
             val observer = object : DefaultLifecycleObserver {
@@ -66,11 +71,16 @@ internal class AndroidPermissions(private val activity: ComponentActivity) : Per
             }
             activity.lifecycle.addObserver(observer)
             val handler = JdcrPermissionHandler(
-                activity, activity, activity.activityResultRegistry,
-                { continuation.isActive && alive() }, names, null, null
-            ) {
-                if (continuation.isActive) continuation.resume(Unit)
-            }
+                activity, activity, registry,
+                { continuation.isActive && alive() }, names, null, null,
+                // 同一宿主还有其他申请入口，排到队首时按能力复核，避免对有限授权再次弹窗。
+                eligible = { states ->
+                    groups.filter { (permission, group) ->
+                        permission.resolveStatus(states.filterKeys { it in group }).canRequest()
+                    }.values.flatten().toSet()
+                },
+                callback = { if (continuation.isActive) continuation.resume(Unit) },
+            )
             handler.onFailure = { if (continuation.isActive) continuation.resumeWithException(it) }
             handler.onClosed = {
                 activity.lifecycle.removeObserver(observer)

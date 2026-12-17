@@ -22,6 +22,7 @@ internal class JdcrPermissionHandler(
     private val before: (BeforePermissionRequestScope.() -> Unit)?,
     private val deniedNoRationale: (DeniedNoRationaleScope.() -> Unit)?,
     private val callback: (JdcrPermissionResult) -> Unit,
+    private val eligible: ((Map<String, JdcrPermissionState>) -> Set<String>)? = null,
 ) : DefaultLifecycleObserver {
     private enum class Phase { QUEUED, EXPLAINING, REQUESTING, HANDLING_DENIAL, FINISHED }
 
@@ -39,7 +40,10 @@ internal class JdcrPermissionHandler(
     fun start() = step(Phase.QUEUED) {
         lifecycleOwner.lifecycle.addObserver(this)
         initial = permissions.associateWith { JdcrPermissionUtils.getState(activity, it) }
-        val pending = permissions.filter { initial[it] != JdcrPermissionState.GRANTED }
+        val allowed = eligible?.invoke(initial)
+        val pending = permissions.filter {
+            initial[it] != JdcrPermissionState.GRANTED && (allowed == null || it in allowed)
+        }
         if (pending.isEmpty()) return@step finish(deliver = true)
         phase = Phase.EXPLAINING
         val explanation = object : BeforePermissionRequestScope {

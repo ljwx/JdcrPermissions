@@ -2,7 +2,12 @@ package com.jdcr.jdcrpermission.handler
 
 import android.Manifest
 import android.content.Context
+import com.jdcr.jdcrpermission.AndroidPermissions
 import com.jdcr.jdcrpermission.BeforePermissionRequestScope
+import com.jdcr.jdcrpermission.Permission
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
 import com.jdcr.jdcrpermission.DeniedNoRationaleScope
 import com.jdcr.jdcrpermission.PermissionTestActivity
 import com.jdcr.jdcrpermission.RecordingActivityResultRegistry
@@ -255,6 +260,29 @@ class JdcrPermissionHandlerTest {
             assertNull(systemGranted)
             assertEquals(JdcrPermissionState.DENIED_NOT_REQUESTED, stateAfter)
         }
+    }
+
+    @Test
+    fun queuedSharedRequestSkipsLimitedAndNoRationaleGroups() = runBlocking {
+        val registry = RecordingActivityResultRegistry { it.associateWith { false } }
+        lateinit var explanation: BeforePermissionRequestScope
+        val first = handler(registry, listOf(Manifest.permission.CAMERA), before = { explanation = this }) {}
+        JdcrPermissionDispatcher.enqueue(activity, first)
+        val next = async(start = CoroutineStart.UNDISPATCHED) {
+            AndroidPermissions(activity, registry).request(
+                listOf(Permission.CAMERA, Permission.LOCATION_WHEN_IN_USE, Permission.MICROPHONE)
+            )
+        }
+
+        activity.grantedPermissions += Manifest.permission.ACCESS_COARSE_LOCATION
+        explanation.proceed()
+        next.await()
+
+        assertEquals(
+            listOf(listOf(Manifest.permission.CAMERA), listOf(Manifest.permission.RECORD_AUDIO)),
+            registry.launchedPermissions
+        )
+        assertFalse(JdcrPermissionUtils.hasRequested(activity, Manifest.permission.ACCESS_FINE_LOCATION))
     }
 
     @Test
