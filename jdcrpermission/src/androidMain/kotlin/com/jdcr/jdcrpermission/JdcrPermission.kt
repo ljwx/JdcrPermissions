@@ -1,6 +1,7 @@
 package com.jdcr.jdcrpermission
 
 import android.content.Context
+import android.util.Log
 import android.view.View
 import androidx.activity.result.ActivityResultRegistry
 import androidx.fragment.app.Fragment
@@ -10,6 +11,7 @@ import com.jdcr.jdcrbase.page.toActivity
 import com.jdcr.jdcrpermission.handler.JdcrPermissionDispatcher
 import com.jdcr.jdcrpermission.handler.JdcrPermissionHandler
 import com.jdcr.jdcrpermission.result.JdcrPermissionResult
+import kotlin.coroutines.cancellation.CancellationException
 
 interface BeforePermissionRequestScope {
     val permissions: List<String>
@@ -70,8 +72,26 @@ class JdcrPermission private constructor(
 
         val handler = JdcrPermissionHandler(
             activity, lifecycleOwner, registry, aliveCheck,
-            currentPermissions, currentBefore, currentDeniedNoRationale, callback
+            currentPermissions,
+            before = currentBefore?.let { explain ->
+                { if (!invokeCallback { explain(this) }) cancel() }
+            },
+            deniedNoRationale = currentDeniedNoRationale?.let { denied ->
+                { if (!invokeCallback { denied(this) }) finish() }
+            },
+            callback = { result -> invokeCallback { callback(result) } },
         )
         JdcrPermissionDispatcher.enqueue(lifecycleOwner, handler)
     }
+}
+
+// 旧接口没有独立错误回调，失败时由原有阶段的 cancel / finish 收尾。
+private inline fun invokeCallback(block: () -> Unit): Boolean = try {
+    block()
+    true
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (failure: Exception) {
+    Log.w("JdcrPermission", "权限回调失败 ${failure.javaClass.simpleName}")
+    false
 }
