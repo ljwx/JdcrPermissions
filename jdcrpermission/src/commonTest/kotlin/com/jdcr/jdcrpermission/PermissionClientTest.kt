@@ -24,6 +24,19 @@ class PermissionClientTest {
         assertEquals(listOf(listOf(camera)), platform.calls)
     }
 
+    @Test fun partialGrantDuringExplanationOnlyRequestsRemainingPermission() = runTest {
+        val decisions = client.request(listOf(camera, photos, camera)) { pending ->
+            assertEquals(listOf(camera, photos), pending)
+            platform.states[photos] = PermissionStatus.LIMITED
+            true
+        }
+        assertEquals(listOf(listOf(camera)), platform.calls)
+        assertEquals(listOf(camera, photos), decisions.map { it.permission })
+        assertEquals(PermissionStatus.NOT_REQUESTED, decisions.last().before)
+        assertEquals(PermissionStatus.LIMITED, decisions.last().after)
+        assertFalse(decisions.last().granted)
+    }
+
     @Test fun cancelExplanationDoesNotAsk() = runTest {
         val result = client.request(listOf(camera)) { false }.single()
         assertEquals(result.before, result.after)
