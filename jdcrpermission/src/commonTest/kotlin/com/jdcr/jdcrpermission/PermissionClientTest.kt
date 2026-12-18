@@ -60,6 +60,18 @@ class PermissionClientTest {
         assertEquals(1, platform.calls.size)
     }
 
+    @Test fun cancellingQueuedRequestDoesNotLaunchOrBlockTheNextOne() = runTest {
+        val first = async { client.request(camera) }
+        runCurrent()
+        val queued = launch { client.request(listOf(photos)) { fail("已取消的请求不应展示说明") } }
+        runCurrent()
+        queued.cancelAndJoin()
+        val next = async { client.request(photos) }
+        assertTrue(first.await().granted)
+        assertTrue(next.await().granted)
+        assertEquals(listOf(listOf(camera), listOf(photos)), platform.calls)
+    }
+
     @Test fun cancellationAndFailureReleaseQueue() = runTest {
         val job = launch { client.request(listOf(camera)) { awaitCancellation() } }
         runCurrent()
