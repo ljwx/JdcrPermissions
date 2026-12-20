@@ -10,9 +10,7 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResultRegistry
 import androidx.core.app.NotificationManagerCompat
-import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleOwner
 import com.jdcr.jdcrpermission.handler.JdcrPermissionDispatcher
 import com.jdcr.jdcrpermission.handler.JdcrPermissionHandler
 import com.jdcr.jdcrpermission.result.JdcrPermissionState
@@ -66,10 +64,6 @@ internal class AndroidPermissions(
         val names = groups.values.flatten().distinct()
         if (names.isEmpty()) return
         suspendCancellableCoroutine<Unit> { continuation ->
-            val observer = object : DefaultLifecycleObserver {
-                override fun onDestroy(owner: LifecycleOwner) { continuation.cancel() }
-            }
-            activity.lifecycle.addObserver(observer)
             val handler = JdcrPermissionHandler(
                 activity, activity, registry,
                 { continuation.isActive && alive() }, names, null, null,
@@ -83,10 +77,12 @@ internal class AndroidPermissions(
             )
             handler.onFailure = { if (continuation.isActive) continuation.resumeWithException(it) }
             handler.onClosed = {
-                activity.lifecycle.removeObserver(observer)
                 if (continuation.isActive) continuation.cancel()
             }
             JdcrPermissionDispatcher.enqueue(activity, handler)
+            continuation.invokeOnCancellation {
+                JdcrPermissionDispatcher.cancelPending(activity, handler)
+            }
         }
     }
 

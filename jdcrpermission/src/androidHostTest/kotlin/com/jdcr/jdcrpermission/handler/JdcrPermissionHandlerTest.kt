@@ -263,6 +263,37 @@ class JdcrPermissionHandlerTest {
     }
 
     @Test
+    fun cancellingWaitingClientDoesNotReleaseTheActiveRequest() = runBlocking {
+        val registry = RecordingActivityResultRegistry { it.associateWith { false } }
+        lateinit var explanation: BeforePermissionRequestScope
+        val first = handler(registry, listOf(Manifest.permission.CAMERA), before = { explanation = this }) {}
+        JdcrPermissionDispatcher.enqueue(activity, first)
+        val pending = async(start = CoroutineStart.UNDISPATCHED) {
+            AndroidPermissions(activity, registry).request(listOf(Permission.MICROPHONE))
+        }
+        pending.cancel()
+        val last = async(start = CoroutineStart.UNDISPATCHED) {
+            AndroidPermissions(activity, registry).request(listOf(Permission.CAMERA))
+        }
+        assertTrue(registry.launchedPermissions.isEmpty())
+        explanation.cancel()
+        last.await()
+        assertEquals(listOf(listOf(Manifest.permission.CAMERA)), registry.launchedPermissions)
+    }
+
+    @Test
+    fun destroyingHostClosesPendingClients() = runBlocking {
+        val registry = RecordingActivityResultRegistry { error("no system request") }
+        JdcrPermissionDispatcher.enqueue(activity, handler(registry, listOf(Manifest.permission.CAMERA), before = {}) {})
+        val pending = async(start = CoroutineStart.UNDISPATCHED) {
+            AndroidPermissions(activity, registry).request(listOf(Permission.MICROPHONE))
+        }
+        controller.destroy()
+        pending.join()
+        assertTrue(pending.isCancelled)
+    }
+
+    @Test
     fun queuedSharedRequestSkipsLimitedAndNoRationaleGroups() = runBlocking {
         val registry = RecordingActivityResultRegistry { it.associateWith { false } }
         lateinit var explanation: BeforePermissionRequestScope

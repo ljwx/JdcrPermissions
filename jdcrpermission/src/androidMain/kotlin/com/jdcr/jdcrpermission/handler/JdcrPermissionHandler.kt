@@ -10,6 +10,7 @@ import androidx.lifecycle.LifecycleOwner
 import com.jdcr.jdcrpermission.BeforePermissionRequestScope
 import com.jdcr.jdcrpermission.DeniedNoRationaleScope
 import com.jdcr.jdcrpermission.result.*
+import com.jdcr.jdcrpermission.util.JdcrPermissionLog
 import com.jdcr.jdcrpermission.util.JdcrPermissionUtils
 import java.util.UUID
 
@@ -37,6 +38,12 @@ internal class JdcrPermissionHandler(
     var onClosed: (() -> Unit)? = null
     var onFailure: ((Throwable) -> Unit)? = null
 
+    fun discardPending() {
+        check(phase == Phase.QUEUED)
+        completeListener = null
+        finish(deliver = false)
+    }
+
     fun start() = step(Phase.QUEUED) {
         lifecycleOwner.lifecycle.addObserver(this)
         initial = permissions.associateWith { JdcrPermissionUtils.getState(activity, it) }
@@ -61,11 +68,13 @@ internal class JdcrPermissionHandler(
             ActivityResultContracts.RequestMultiplePermissions()) { result ->
             step(Phase.REQUESTING) {
                 answers = result
+                JdcrPermissionLog.requestEvent("权限回调，返回 ${result.size} 项，允许 ${result.values.count { it }} 项")
                 recordLaunch()
                 handleDenial()
             }
         }
         launcher = request
+        JdcrPermissionLog.requestEvent("提交系统权限申请，共 ${pending.size} 项")
         request.launch(pending.toTypedArray())
         // 在同步回调中已写过。只有系统接受启动后才记录请求历史。
         recordLaunch()

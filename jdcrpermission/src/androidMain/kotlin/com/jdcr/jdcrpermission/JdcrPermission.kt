@@ -1,13 +1,13 @@
 package com.jdcr.jdcrpermission
 
 import android.content.Context
+import android.content.ContextWrapper
 import android.util.Log
 import android.view.View
 import androidx.activity.result.ActivityResultRegistry
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.LifecycleOwner
-import com.jdcr.jdcrbase.page.toActivity
 import com.jdcr.jdcrpermission.handler.JdcrPermissionDispatcher
 import com.jdcr.jdcrpermission.handler.JdcrPermissionHandler
 import com.jdcr.jdcrpermission.result.JdcrPermissionResult
@@ -49,7 +49,9 @@ class JdcrPermission private constructor(
         fun with(view: View): Result<JdcrPermission> = with(view.context)
 
         fun with(context: Context): Result<JdcrPermission> = runCatching {
-            with(context.toActivity() as FragmentActivity)
+            val host = generateSequence(context) { (it as? ContextWrapper)?.baseContext }
+                .filterIsInstance<FragmentActivity>().firstOrNull()
+            with(requireNotNull(host) { "权限申请需要 FragmentActivity" })
         }
     }
 

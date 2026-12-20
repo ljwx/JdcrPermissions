@@ -29,8 +29,8 @@ kotlin {
             implementation(libs.coroutines.test)
         }
         androidMain.dependencies {
+            api(libs.androidx.fragment)
             api(libs.jdcr.log)
-            api(libs.androidx.appcompat)
             implementation(libs.coroutines.android)
         }
         named("androidDeviceTest") {
